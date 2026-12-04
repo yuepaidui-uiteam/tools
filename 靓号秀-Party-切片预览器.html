@@ -68,21 +68,21 @@
       <section class="panel" aria-label="资源与文字控制">
         <div class="field">
           <label for="specGradeSelect">上传规范</label>
-          <select id="specGradeSelect" class="grade-select" aria-label="上传规范档位"><option value="legacy" selected>旧规范</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select>
+          <select id="specGradeSelect" class="grade-select" aria-label="上传规范档位"><option value="low" selected>静态-A级</option><option value="medium">动态-S级</option><option value="high">动态-SS级</option><option value="legacy">旧规范</option></select>
         </div>
         <h2>上传切片</h2>
         <div class="field">
-          <label for="backgroundInput">背景 PNG <span class="required">必填</span></label>
+          <label for="backgroundInput">背景 PNG <span id="backgroundRequirement" class="required">必填</span></label>
           <div class="file-row"><input id="backgroundInput" type="file" accept="image/png"><button type="button" data-clear="background">清除</button></div>
           <p id="backgroundStatus" class="field-status" aria-live="polite"></p>
         </div>
         <div class="field">
-          <label for="leftDecorationInput">左装饰 PNG / SVGA <span class="hint">可选</span></label>
+          <label for="leftDecorationInput">左装饰 PNG / SVGA <span id="leftRequirement" class="hint">可选</span></label>
           <div class="file-row"><input id="leftDecorationInput" type="file" accept="image/png,.png,.svga"><button type="button" data-clear="left">清除</button></div>
           <p id="leftStatus" class="field-status" aria-live="polite"></p>
         </div>
         <div class="field">
-          <label for="rightDecorationInput">右装饰 PNG / SVGA <span class="hint">可选</span></label>
+          <label for="rightDecorationInput">右装饰 PNG / SVGA <span id="rightRequirement" class="hint">可选</span></label>
           <div class="file-row"><input id="rightDecorationInput" type="file" accept="image/png,.png,.svga"><button type="button" data-clear="right">清除</button></div>
           <p id="rightStatus" class="field-status" aria-live="polite"></p>
         </div>
@@ -124,7 +124,7 @@
       const DESIGN_HEIGHT = 80;
       const MIN_WIDTH = 140;
       const PREVIEW_HEIGHTS = [110, 80];
-      const state = { grade: 'legacy', background: null, left: null, right: null, urls: { background: null, left: null, right: null }, loadTokens: { background: 0, left: 0, right: 0 } };
+      const state = { grade: 'low', background: null, left: null, right: null, urls: { background: null, left: null, right: null }, loadTokens: { background: 0, left: 0, right: 0 } };
       const inputs = {
         backgroundFile: document.querySelector('#backgroundInput'),
         left: document.querySelector('#leftDecorationInput'),
@@ -137,6 +137,7 @@
       inputs.grade = document.querySelector('#specGradeSelect');
       const statuses = { background: document.querySelector('#backgroundStatus'), left: document.querySelector('#leftStatus'), right: document.querySelector('#rightStatus') };
       const statusFor = (kind, message, stateName = '') => { statuses[kind].textContent = message; statuses[kind].dataset.state = stateName; };
+      const dimensionHint = (width, height) => Number(width) > 0 && Number(height) > 0 ? `尺寸：${width}x${height} px` : '尺寸：不限';
       const previews = [
         { height: PREVIEW_HEIGHTS[0], canvas: document.querySelector('#previewCanvas110'), textCanvas: document.querySelector('#textCanvas110'), svgaLayer: document.querySelector('#svgaLayer110'), shell: document.querySelector('#previewShell110'), empty: document.querySelector('#emptyPreview110'), players: [] },
         { height: PREVIEW_HEIGHTS[1], canvas: document.querySelector('#previewCanvas'), textCanvas: document.querySelector('#textCanvas'), svgaLayer: document.querySelector('#svgaLayer'), shell: document.querySelector('#previewShell'), empty: document.querySelector('#emptyPreview'), players: [] }
@@ -263,9 +264,16 @@
       function renderPreview(preview) {
         const { height, canvas, shell, empty } = preview;
         shell.dataset.background = inputs.background.value;
-        if (!state.background) {
+        const missingAssets = window.PartySliceSpec.getRequiredAssets(state.grade).filter((kind) => !state[kind]);
+        const hasAnyAsset = Boolean(state.background || state.left || state.right);
+        const assetNames = { background: '背景 PNG', left: '左装饰', right: '右装饰' };
+        empty.textContent = missingAssets.length
+          ? `还缺必填：${missingAssets.map((kind) => assetNames[kind]).join('、')}`
+          : '';
+        if (!hasAnyAsset) {
           canvas.style.display = 'none';
           empty.style.display = 'block';
+          empty.textContent = `请先上传必填资源：${missingAssets.map((kind) => assetNames[kind]).join('、')}`;
           preview.textCanvas.style.display = 'none';
           stopSvgaPlayers(preview);
           return;
@@ -283,7 +291,7 @@
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, layout.canvasWidth, height);
-        drawStretchedBackground(ctx, state.background, backgroundWidth, height, layout.backgroundX, dpr);
+        if (state.background) drawStretchedBackground(ctx, state.background, backgroundWidth, height, layout.backgroundX, dpr);
         drawDecoration(ctx, state.left, 'left', layout, height);
         drawDecoration(ctx, state.right, 'right', layout, height);
         ctx.save();
@@ -297,7 +305,7 @@
         else ctx.fillText(text, textLayout.centerX, baseline, textLayout.maxWidth);
         ctx.restore();
         canvas.style.display = 'block';
-        empty.style.display = 'none';
+        empty.style.display = missingAssets.length ? 'block' : 'none';
         stopSvgaPlayers(preview);
         createSvgaPlayer(preview, state.left, 'left', layout, backgroundWidth);
         createSvgaPlayer(preview, state.right, 'right', layout, backgroundWidth);
@@ -319,20 +327,27 @@
         return window.PartySliceSpec.validateDecoration(asset.file, dimensions, state.grade, kind, asset.metadata);
       }
 
+      function isRequiredAsset(kind) {
+        return window.PartySliceSpec.getRequiredAssets(state.grade).includes(kind);
+      }
+
       function updateAcceptFilters() {
         const profile = window.PartySliceSpec.getProfile(state.grade);
+        for (const kind of ['background', 'left', 'right']) {
+          const input = kind === 'background' ? inputs.backgroundFile : inputs[kind];
+          const marker = document.querySelector(`#${kind}Requirement`);
+          const required = isRequiredAsset(kind);
+          input.required = required;
+          input.setAttribute('aria-required', String(required));
+          marker.textContent = required ? '必填' : '可选';
+          marker.className = required ? 'required' : 'hint';
+        }
         inputs.backgroundFile.accept = 'image/png,.png';
-        statusFor('background', profile.key === 'legacy' ? '旧规范 · PNG' : 'PNG · 210 × 120 px · ≤50 KB');
+        statusFor('background', dimensionHint(profile.background.width, profile.background.height));
         for (const kind of ['left', 'right']) {
           inputs[kind].accept = profile.sides[kind].formats.includes('svga') ? 'image/png,.png,.svga' : 'image/png,.png';
           const side = profile.sides[kind];
-          const sideName = kind === 'left' ? '左' : '右';
-          const pngRule = `PNG · ${side.width || '原尺寸'} × ${side.height} px · ≤50 KB`;
-          const svgaRule = 'SVGA · ≤3 MB · ≤5 MB 内存 · ≤3 秒 · ≤45 帧';
-          const hint = profile.key === 'legacy'
-            ? '旧规范 · PNG / SVGA'
-            : side.formats.includes('svga') ? `${sideName}装饰：${pngRule}；${svgaRule}` : `${sideName}装饰：${pngRule}`;
-          statusFor(kind, hint);
+          statusFor(kind, dimensionHint(side.width, side.height));
         }
         document.querySelector('label[for="leftDecorationInput"]').firstChild.textContent = profile.sides.left.formats.includes('svga') ? '左装饰 PNG / SVGA ' : '左装饰 PNG ';
         document.querySelector('label[for="rightDecorationInput"]').firstChild.textContent = profile.sides.right.formats.includes('svga') ? '右装饰 PNG / SVGA ' : '右装饰 PNG ';
@@ -361,7 +376,7 @@
           }
           state[kind] = asset;
           state.urls[kind] = url;
-          statusFor(kind, `校验通过 · ${image.naturalWidth} × ${image.naturalHeight}`, 'success');
+          statusFor(kind, dimensionHint(image.naturalWidth, image.naturalHeight), 'success');
           renderAllPreviews();
         };
         image.onerror = () => {
@@ -377,7 +392,8 @@
         if (!file) return;
         clearImage(kind, { resetInput: false, render: false, keepStatus: true });
         const token = ++state.loadTokens[kind];
-        statusFor(kind, '正在读取并校验…');
+        statusFor(kind, `${isRequiredAsset(kind) ? '必填 · ' : '可选 · '}正在读取并校验…`);
+        renderAllPreviews();
         const isSvga = file.name.toLowerCase().endsWith('.svga');
         if (kind !== 'background' && isSvga) {
           if (!window.SVGA) {
@@ -403,7 +419,7 @@
               return;
             }
             state[kind] = asset;
-            statusFor(kind, `校验通过 · ${width} × ${height} · ${frameCount} 帧`, 'success');
+            statusFor(kind, dimensionHint(width, height), 'success');
             renderAllPreviews();
           }, () => {
             if (state.loadTokens[kind] !== token) return;
@@ -447,12 +463,9 @@
 
       function ruleHint(kind) {
         const profile = window.PartySliceSpec.getProfile(state.grade);
-        if (kind === 'background') return profile.key === 'legacy' ? '旧规范 · PNG' : 'PNG · 210 × 120 px · ≤50 KB';
+        if (kind === 'background') return dimensionHint(profile.background.width, profile.background.height);
         const side = profile.sides[kind];
-        const sideName = kind === 'left' ? '左' : '右';
-        const pngRule = `PNG · ${side.width || '原尺寸'} × ${side.height} px · ≤50 KB`;
-        if (profile.key === 'legacy') return '旧规范 · PNG / SVGA';
-        return side.formats.includes('svga') ? `${sideName}装饰：${pngRule}；SVGA · ≤3 MB · ≤5 MB 内存 · ≤3 秒 · ≤45 帧` : `${sideName}装饰：${pngRule}`;
+        return dimensionHint(side.width, side.height);
       }
 
       function changeGrade() {
