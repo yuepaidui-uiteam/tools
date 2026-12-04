@@ -17,6 +17,10 @@
     .panel { padding: 18px; border: 1px solid rgba(255,255,255,.13); border-radius: 18px; background: rgba(26, 24, 45, .86); box-shadow: 0 18px 55px rgba(0,0,0,.2); }
     .panel h2 { margin: 0 0 18px; font-size: 17px; }
     .field { margin: 0 0 16px; }
+    .field-status { min-height: 16px; margin: 5px 0 0; color: #9f9bb7; font-size: 12px; line-height: 1.35; }
+    .field-status[data-state="error"] { color: #ff91ba; }
+    .field-status[data-state="success"] { color: #8ed7ad; }
+    .grade-select { width: 100%; border: 1px solid #30345b; border-radius: 9px; padding: 9px 12px; color: #fff; background: #202743; font: inherit; }
     .field label, .field-label { display: block; margin-bottom: 8px; color: #dedcf1; font-size: 13px; }
     .required { color: #ff91ba; }
     input[type="file"] { width: 100%; color: #bcb9cb; font-size: 12px; }
@@ -62,18 +66,25 @@
     <p class="lead">中心线为拉伸区域，注意不要放装饰资源，会拉伸变形！！！</p>
     <div class="layout">
       <section class="panel" aria-label="资源与文字控制">
+        <div class="field">
+          <label for="specGradeSelect">上传规范</label>
+          <select id="specGradeSelect" class="grade-select" aria-label="上传规范档位"><option value="legacy" selected>旧规范</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select>
+        </div>
         <h2>上传切片</h2>
         <div class="field">
           <label for="backgroundInput">背景 PNG <span class="required">必填</span></label>
           <div class="file-row"><input id="backgroundInput" type="file" accept="image/png"><button type="button" data-clear="background">清除</button></div>
+          <p id="backgroundStatus" class="field-status" aria-live="polite"></p>
         </div>
         <div class="field">
           <label for="leftDecorationInput">左装饰 PNG / SVGA <span class="hint">可选</span></label>
           <div class="file-row"><input id="leftDecorationInput" type="file" accept="image/png,.png,.svga"><button type="button" data-clear="left">清除</button></div>
+          <p id="leftStatus" class="field-status" aria-live="polite"></p>
         </div>
         <div class="field">
           <label for="rightDecorationInput">右装饰 PNG / SVGA <span class="hint">可选</span></label>
           <div class="file-row"><input id="rightDecorationInput" type="file" accept="image/png,.png,.svga"><button type="button" data-clear="right">清除</button></div>
+          <p id="rightStatus" class="field-status" aria-live="polite"></p>
         </div>
         <h2>文字与尺寸</h2>
         <div class="field"><label for="numberInput">靓号文字</label><input id="numberInput" type="text" value="666666" maxlength="20"></div>
@@ -107,13 +118,13 @@
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip-utils@0.1.0/dist/jszip-utils.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/svgaplayerweb@2.3.2/build/svga.min.js"></script>
+  <script src="assets/tools/party-slice-spec.js"></script>
   <script>
     (() => {
       const DESIGN_HEIGHT = 80;
       const MIN_WIDTH = 140;
-      const HORIZONTAL_PADDING = 42;
       const PREVIEW_HEIGHTS = [110, 80];
-      const state = { background: null, left: null, right: null, urls: { background: null, left: null, right: null } };
+      const state = { grade: 'legacy', background: null, left: null, right: null, urls: { background: null, left: null, right: null }, loadTokens: { background: 0, left: 0, right: 0 } };
       const inputs = {
         backgroundFile: document.querySelector('#backgroundInput'),
         left: document.querySelector('#leftDecorationInput'),
@@ -123,6 +134,9 @@
         color: document.querySelector('#colorInput'),
         background: document.querySelector('#backgroundSelect')
       };
+      inputs.grade = document.querySelector('#specGradeSelect');
+      const statuses = { background: document.querySelector('#backgroundStatus'), left: document.querySelector('#leftStatus'), right: document.querySelector('#rightStatus') };
+      const statusFor = (kind, message, stateName = '') => { statuses[kind].textContent = message; statuses[kind].dataset.state = stateName; };
       const previews = [
         { height: PREVIEW_HEIGHTS[0], canvas: document.querySelector('#previewCanvas110'), textCanvas: document.querySelector('#textCanvas110'), svgaLayer: document.querySelector('#svgaLayer110'), shell: document.querySelector('#previewShell110'), empty: document.querySelector('#emptyPreview110'), players: [] },
         { height: PREVIEW_HEIGHTS[1], canvas: document.querySelector('#previewCanvas'), textCanvas: document.querySelector('#textCanvas'), svgaLayer: document.querySelector('#svgaLayer'), shell: document.querySelector('#previewShell'), empty: document.querySelector('#emptyPreview'), players: [] }
@@ -132,7 +146,10 @@
 
       function decorationWidth(asset, height) {
         if (!asset) return 0;
-        return asset.type === 'png' ? sourceWidthAtHeight(asset.image, height) : 100 * height / DESIGN_HEIGHT;
+        if (asset.type === 'png') return sourceWidthAtHeight(asset.image, height);
+        if (state.grade === 'legacy') return 100 * height / DESIGN_HEIGHT;
+        const sourceWidth = Number(asset.metadata && asset.metadata.width) || 100;
+        return sourceWidth * height / DESIGN_HEIGHT;
       }
 
       function fontValue(height) {
@@ -142,7 +159,12 @@
 
       function calculatePreviewWidth(ctx, text, height) {
         const scale = height / DESIGN_HEIGHT;
-        return Math.max(Math.ceil(MIN_WIDTH * scale), Math.ceil(ctx.measureText(text).width + HORIZONTAL_PADDING * scale * 2));
+        const margins = window.PartySliceSpec.getTextMargins(state.grade);
+        const metrics = ctx.measureText(text);
+        const textWidth = state.grade === 'legacy'
+          ? metrics.width
+          : (metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight || metrics.width);
+        return Math.max(Math.ceil(MIN_WIDTH * scale), Math.ceil(textWidth + (margins.left + margins.right) * scale));
       }
 
       function getVerticallyCenteredBaseline(ctx, text, height) {
@@ -175,15 +197,15 @@
       function getLayerLayout(backgroundWidth, height) {
         const leftDecorationWidth = decorationWidth(state.left, height);
         const rightDecorationWidth = decorationWidth(state.right, height);
-        const backgroundX = leftDecorationWidth / 2;
-        const canvasWidth = backgroundX + backgroundWidth;
-        return { leftDecorationWidth, rightDecorationWidth, backgroundX, canvasWidth };
+        const initialBackgroundX = state.grade === 'legacy' ? leftDecorationWidth / 2 : 0;
+        const offsets = window.PartySliceSpec.getDecorationLayout(state.grade, initialBackgroundX, backgroundWidth, leftDecorationWidth, rightDecorationWidth);
+        return { ...offsets, leftDecorationWidth, rightDecorationWidth };
       }
 
-      function drawDecoration(ctx, asset, side, backgroundX, backgroundWidth, height) {
+      function drawDecoration(ctx, asset, side, layout, height) {
         if (!asset || asset.type !== 'png') return;
         const width = decorationWidth(asset, height);
-        const x = side === 'right' ? backgroundX + backgroundWidth - width : 0;
+        const x = side === 'right' ? layout.rightX : layout.leftX;
         ctx.drawImage(asset.image, x, 0, width, height);
       }
 
@@ -194,21 +216,18 @@
       }
 
       function createSvgaPlayer(preview, asset, side, layout, backgroundWidth) {
-        if (!asset || asset.type !== 'svga' || !window.SVGA) return;
+        if (!asset || asset.type !== 'svga' || !asset.videoItem || !window.SVGA) return;
         const width = decorationWidth(asset, preview.height);
-        const x = side === 'right' ? layout.backgroundX + backgroundWidth - width : 0;
+        const x = side === 'right' ? layout.rightX : layout.leftX;
         const playerCanvas = document.createElement('canvas');
         playerCanvas.width = Math.round(width);
         playerCanvas.height = Math.round(preview.height);
         playerCanvas.style.cssText = `position:absolute;left:${preview.canvas.offsetLeft + x}px;top:${preview.canvas.offsetTop}px;width:${width}px;height:${preview.height}px;`;
         preview.svgaLayer.append(playerCanvas);
         const player = new SVGA.Player(playerCanvas);
-        const parser = new SVGA.Parser();
-        parser.load(asset.file, (videoItem) => {
-          player.setVideoItem(videoItem);
-          player.loops = 0;
-          player.startAnimation();
-        }, () => playerCanvas.remove());
+        player.setVideoItem(asset.videoItem);
+        player.loops = 0;
+        player.startAnimation();
         preview.players.push(player);
       }
 
@@ -229,7 +248,9 @@
         ctx.font = fontValue(preview.height);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(text, layout.backgroundX + backgroundWidth / 2, baseline, backgroundWidth - 12 * (preview.height / DESIGN_HEIGHT));
+        const textLayout = window.PartySliceSpec.getTextLayout(state.grade, ctx.measureText(text), backgroundWidth, layout.backgroundX, preview.height);
+        if (textLayout.maxWidth === null) ctx.fillText(text, textLayout.centerX, baseline);
+        else ctx.fillText(text, textLayout.centerX, baseline, textLayout.maxWidth);
       }
 
       function previewType() {
@@ -263,15 +284,17 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, layout.canvasWidth, height);
         drawStretchedBackground(ctx, state.background, backgroundWidth, height, layout.backgroundX, dpr);
-        drawDecoration(ctx, state.left, 'left', layout.backgroundX, backgroundWidth, height);
-        drawDecoration(ctx, state.right, 'right', layout.backgroundX, backgroundWidth, height);
+        drawDecoration(ctx, state.left, 'left', layout, height);
+        drawDecoration(ctx, state.right, 'right', layout, height);
         ctx.save();
         ctx.fillStyle = inputs.color.value;
         ctx.font = fontValue(height);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const baseline = getVerticallyCenteredBaseline(ctx, text, height);
-        ctx.fillText(text, layout.backgroundX + backgroundWidth / 2, baseline, backgroundWidth - 12 * (height / DESIGN_HEIGHT));
+        const textLayout = window.PartySliceSpec.getTextLayout(state.grade, ctx.measureText(text), backgroundWidth, layout.backgroundX, height);
+        if (textLayout.maxWidth === null) ctx.fillText(text, textLayout.centerX, baseline);
+        else ctx.fillText(text, textLayout.centerX, baseline, textLayout.maxWidth);
         ctx.restore();
         canvas.style.display = 'block';
         empty.style.display = 'none';
@@ -285,39 +308,168 @@
         previews.forEach(renderPreview);
       }
 
-      function loadImage(kind, file) {
-        if (!file) return;
-        const isSvga = file.name.toLowerCase().endsWith('.svga');
-        if (kind !== 'background' && isSvga) {
-          if (state.urls[kind]) URL.revokeObjectURL(state.urls[kind]);
-          state[kind] = { type: 'svga', file };
-          state.urls[kind] = null;
-          renderAllPreviews();
-          return;
+      function validateLoadedAsset(kind, asset) {
+        if (!asset) return { ok: true, reason: '' };
+        if (kind === 'background') {
+          return window.PartySliceSpec.validateBackground(asset.file, { width: asset.naturalWidth, height: asset.naturalHeight }, state.grade);
         }
-        if (file.type !== 'image/png') {
-          inputs[kind].value = '';
-          return;
+        const dimensions = asset.type === 'png'
+          ? { width: asset.image.naturalWidth, height: asset.image.naturalHeight }
+          : asset.metadata;
+        return window.PartySliceSpec.validateDecoration(asset.file, dimensions, state.grade, kind, asset.metadata);
+      }
+
+      function updateAcceptFilters() {
+        const profile = window.PartySliceSpec.getProfile(state.grade);
+        inputs.backgroundFile.accept = 'image/png,.png';
+        statusFor('background', profile.key === 'legacy' ? '旧规范 · PNG' : 'PNG · 210 × 120 px · ≤50 KB');
+        for (const kind of ['left', 'right']) {
+          inputs[kind].accept = profile.sides[kind].formats.includes('svga') ? 'image/png,.png,.svga' : 'image/png,.png';
+          const side = profile.sides[kind];
+          const sideName = kind === 'left' ? '左' : '右';
+          const pngRule = `PNG · ${side.width || '原尺寸'} × ${side.height} px · ≤50 KB`;
+          const svgaRule = 'SVGA · ≤3 MB · ≤5 MB 内存 · ≤3 秒 · ≤45 帧';
+          const hint = profile.key === 'legacy'
+            ? '旧规范 · PNG / SVGA'
+            : side.formats.includes('svga') ? `${sideName}装饰：${pngRule}；${svgaRule}` : `${sideName}装饰：${pngRule}`;
+          statusFor(kind, hint);
         }
-        if (state.urls[kind]) URL.revokeObjectURL(state.urls[kind]);
+        document.querySelector('label[for="leftDecorationInput"]').firstChild.textContent = profile.sides.left.formats.includes('svga') ? '左装饰 PNG / SVGA ' : '左装饰 PNG ';
+        document.querySelector('label[for="rightDecorationInput"]').firstChild.textContent = profile.sides.right.formats.includes('svga') ? '右装饰 PNG / SVGA ' : '右装饰 PNG ';
+      }
+
+      function setInputValue(kind, value) {
+        const input = kind === 'background' ? inputs.backgroundFile : inputs[kind];
+        input.value = value;
+      }
+
+      function loadPngImage(kind, file, token) {
         const url = URL.createObjectURL(file);
         const image = new Image();
         image.onload = () => {
-          state[kind] = kind === 'background' ? image : { type: 'png', image };
+          if (state.loadTokens[kind] !== token) { URL.revokeObjectURL(url); return; }
+          image.file = file;
+          const asset = kind === 'background' ? image : { type: 'png', image, file };
+          const result = kind === 'background'
+            ? window.PartySliceSpec.validateBackground(file, { width: image.naturalWidth, height: image.naturalHeight }, state.grade)
+            : window.PartySliceSpec.validateDecoration(file, { width: image.naturalWidth, height: image.naturalHeight }, state.grade, kind);
+          if (!result.ok) {
+            URL.revokeObjectURL(url);
+            statusFor(kind, result.reason, 'error');
+            setInputValue(kind, '');
+            return;
+          }
+          state[kind] = asset;
           state.urls[kind] = url;
+          statusFor(kind, `校验通过 · ${image.naturalWidth} × ${image.naturalHeight}`, 'success');
           renderAllPreviews();
         };
         image.onerror = () => {
           URL.revokeObjectURL(url);
+          if (state.loadTokens[kind] !== token) return;
+          statusFor(kind, '无法读取图片文件', 'error');
+          setInputValue(kind, '');
         };
         image.src = url;
       }
 
-      function clearImage(kind) {
+      function loadImage(kind, file) {
+        if (!file) return;
+        clearImage(kind, { resetInput: false, render: false, keepStatus: true });
+        const token = ++state.loadTokens[kind];
+        statusFor(kind, '正在读取并校验…');
+        const isSvga = file.name.toLowerCase().endsWith('.svga');
+        if (kind !== 'background' && isSvga) {
+          if (!window.SVGA) {
+            statusFor(kind, 'SVGA 解析器未加载，无法预览', 'error');
+            return;
+          }
+          const parser = new SVGA.Parser();
+          parser.load(file, (videoItem) => {
+            if (state.loadTokens[kind] !== token) return;
+            const size = videoItem.videoSize || videoItem.size || {};
+            const width = Number(size.width || videoItem.width || 0);
+            const height = Number(size.height || videoItem.height || 0);
+            const frameCount = Number(videoItem.frames || videoItem.frameCount || 0);
+            let fps = Number(videoItem.FPS || videoItem.fps || videoItem.frameRate || 0);
+            const images = videoItem.images || videoItem.imageMap || videoItem.textures || {};
+            const estimatedMemoryBytes = window.PartySliceSpec.estimateSvgaMemory({ width, height, frameCount, images });
+            const metadata = { width, height, frameCount, fps, estimatedMemoryBytes };
+            const asset = { type: 'svga', file, videoItem, metadata };
+            const result = window.PartySliceSpec.validateDecoration(file, metadata, state.grade, kind, metadata);
+            if (!result.ok) {
+              statusFor(kind, result.reason, 'error');
+              setInputValue(kind, '');
+              return;
+            }
+            state[kind] = asset;
+            statusFor(kind, `校验通过 · ${width} × ${height} · ${frameCount} 帧`, 'success');
+            renderAllPreviews();
+          }, () => {
+            if (state.loadTokens[kind] !== token) return;
+            statusFor(kind, 'SVGA 文件无法解析', 'error');
+            setInputValue(kind, '');
+          });
+          return;
+        }
+        if (kind !== 'background' && file.type !== 'image/png' && !/\.png$/i.test(file.name)) {
+          statusFor(kind, '仅支持 PNG 图片', 'error');
+          setInputValue(kind, '');
+          return;
+        }
+        file.slice(0, 8).arrayBuffer().then((buffer) => {
+          if (state.loadTokens[kind] !== token) return;
+          const signature = new Uint8Array(buffer);
+          const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
+          if (signature.length !== pngSignature.length || !pngSignature.every((byte, index) => signature[index] === byte)) {
+            statusFor(kind, '文件内容不是有效的 PNG 图片', 'error');
+            setInputValue(kind, '');
+            return;
+          }
+          loadPngImage(kind, file, token);
+        }).catch(() => {
+          if (state.loadTokens[kind] !== token) return;
+          statusFor(kind, '无法读取图片文件', 'error');
+          setInputValue(kind, '');
+        });
+      }
+
+      function clearImage(kind, options = {}) {
+        const { resetInput = true, render = true, keepStatus = false } = options;
+        state.loadTokens[kind]++;
         if (state.urls[kind]) URL.revokeObjectURL(state.urls[kind]);
         state[kind] = null;
         state.urls[kind] = null;
-        inputs[kind].value = '';
+        if (resetInput) setInputValue(kind, '');
+        if (!keepStatus) statusFor(kind, ruleHint(kind));
+        if (render) renderAllPreviews();
+      }
+
+      function ruleHint(kind) {
+        const profile = window.PartySliceSpec.getProfile(state.grade);
+        if (kind === 'background') return profile.key === 'legacy' ? '旧规范 · PNG' : 'PNG · 210 × 120 px · ≤50 KB';
+        const side = profile.sides[kind];
+        const sideName = kind === 'left' ? '左' : '右';
+        const pngRule = `PNG · ${side.width || '原尺寸'} × ${side.height} px · ≤50 KB`;
+        if (profile.key === 'legacy') return '旧规范 · PNG / SVGA';
+        return side.formats.includes('svga') ? `${sideName}装饰：${pngRule}；SVGA · ≤3 MB · ≤5 MB 内存 · ≤3 秒 · ≤45 帧` : `${sideName}装饰：${pngRule}`;
+      }
+
+      function changeGrade() {
+        state.grade = inputs.grade.value;
+        updateAcceptFilters();
+        for (const kind of ['background', 'left', 'right']) {
+          const asset = state[kind];
+          if (!asset) continue;
+          const result = validateLoadedAsset(kind, asset);
+          if (!result.ok) {
+            clearImage(kind);
+            statusFor(kind, `${result.reason}；已移除该资源`, 'error');
+          } else {
+            const label = kind === 'background' ? '背景' : `${kind === 'left' ? '左' : '右'}装饰`;
+            statusFor(kind, `${label}符合${window.PartySliceSpec.getProfile(state.grade).label}档规范`, 'success');
+          }
+        }
         renderAllPreviews();
       }
 
@@ -325,9 +477,11 @@
       inputs.background.addEventListener('change', () => previews.forEach(renderPreview));
       inputs.left.addEventListener('change', (event) => loadImage('left', event.target.files[0]));
       inputs.right.addEventListener('change', (event) => loadImage('right', event.target.files[0]));
+      inputs.grade.addEventListener('change', changeGrade);
       document.querySelectorAll('[data-clear]').forEach((button) => button.addEventListener('click', () => clearImage(button.dataset.clear)));
       [inputs.text, inputs.fontSize, inputs.color].forEach((input) => input.addEventListener('input', renderAllPreviews));
       renderAllPreviews();
+      updateAcceptFilters();
       document.fonts.load('700 36px "Kelson Sans"').then(renderAllPreviews);
     })();
   </script>
