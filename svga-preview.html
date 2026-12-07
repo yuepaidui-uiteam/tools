@@ -32,15 +32,8 @@
     .drop-zone input { display:none; }
     .drop-zone label { background:linear-gradient(120deg,#8b36ee,#3f6df5); border-radius:8px; color:#fff; cursor:pointer; font-weight:700; padding:10px 18px; }
     .player-shell { background-color:#0e1323; background-image:none; border-radius:10px; display:grid; min-height:520px; overflow:hidden; place-items:center; position:relative; }
-    .player-shell.bg-light { background-color:#0e1323; background-image:none; }
-    .player-shell.bg-white { background:#fff; }
-    .player-shell.bg-black { background:#000; }
-    .player-shell.bg-blue { background:#3498db; }
-    .player-shell.bg-green { background:#2ecc71; }
-    .player-shell.bg-yellow { background:#f1c40f; }
-    .player-shell.bg-red { background:#c0392b; }
     #player canvas { background-color:#252b40; background-image:linear-gradient(45deg,#303852 25%,transparent 25%),linear-gradient(-45deg,#303852 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#303852 75%),linear-gradient(-45deg,transparent 75%,#303852 75%); background-position:0 0,0 12px,12px -12px,-12px 0; background-size:24px 24px; border-radius:4px; max-height:100%; max-width:100%; }
-    .player-shell.bg-light #player canvas { background-color:#f3f3f5; background-image:linear-gradient(45deg,#d8d8df 25%,transparent 25%),linear-gradient(-45deg,#d8d8df 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d8d8df 75%),linear-gradient(-45deg,#d8d8df 75%,transparent 75%); }
+    .player-shell.bg-light #player canvas { background-color:#f3f3f5; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Crect width='24' height='24' fill='%23f3f3f5'/%3E%3Cpath fill='%23d8d8df' d='M0 0h12v12H0zM12 12h12v12H12z'/%3E%3C/svg%3E"); background-position:0 0; background-size:24px 24px; }
     .player-shell.bg-white #player canvas { background:#fff; }
     .player-shell.bg-black #player canvas { background:#000; }
     .player-shell.bg-blue #player canvas { background:#3498db; }

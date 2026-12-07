@@ -53,4 +53,8 @@ if (-not $page.Contains('anchor.download=`${currentFilename}.zip`') -or $page.Co
 if ($page.Contains('.player-shell { background-color:#252b40; background-image:linear-gradient')) { throw 'checkerboard must not cover the preview container outside the actual canvas' }
 if (-not $page.Contains('#player canvas { background-color:#252b40; background-image:linear-gradient')) { throw 'checkerboard must be shown behind transparent pixels inside the actual animation canvas' }
 if (-not $page.Contains('.player-shell.bg-light #player canvas')) { throw 'light checkerboard selection must apply to the actual canvas' }
+$lightCanvasRule = [regex]::Match($page, '\.player-shell\.bg-light #player canvas \{([^}]*)\}').Groups[1].Value
+if (-not $lightCanvasRule.Contains('data:image/svg+xml') -or $lightCanvasRule.Contains('linear-gradient')) { throw 'light checkerboard should use square cells instead of triangular gradients' }
+if (-not $lightCanvasRule.Contains("width='24' height='24'") -or -not $lightCanvasRule.Contains('h12v12') -or -not $lightCanvasRule.Contains('background-size:24px 24px')) { throw 'light checker cells should match the 12px cells in the dark checkerboard' }
+foreach ($background in @('light','white','black','blue','green','yellow','red')) { if ($page.Contains('.player-shell.bg-' + $background + ' {')) { throw ('background selection must not recolor the preview frame: ' + $background) } }
 Write-Output 'PASS'
