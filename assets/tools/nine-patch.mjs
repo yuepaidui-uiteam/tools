@@ -54,6 +54,11 @@ export function editorDisplayScale(fitScale, zoomPercent) {
   return fitScale * clampEditorZoom(zoomPercent) / 100;
 }
 
+export function previewResizeDelta(screenDelta, displayScale) {
+  const scale = Number(displayScale);
+  return Math.round(Number(screenDelta) / (Number.isFinite(scale) && scale > 0 ? scale : 1));
+}
+
 export function markerHandleAtPoint(x, y, model, mode, width, height, tolerance = 3) {
   const xKey = mode === 'padding' ? 'contentX' : 'stretchX';
   const yKey = mode === 'padding' ? 'contentY' : 'stretchY';
@@ -144,8 +149,8 @@ function initNinePatchPage() {
   }]));
   let currentLang = initToolShell(pageDictionaries);
   const $ = (id) => document.getElementById(id);
-  const elements = Object.fromEntries(['nineFileInput', 'drawableName', 'sourceDensity', 'editCanvas', 'guideCanvas', 'editorCanvasStack', 'editCanvasFrame', 'emptyEditor', 'modeStretch', 'modePadding', 'editorBackground', 'zoomOut', 'zoomValue', 'zoomIn', 'previewCanvas', 'previewFrame', 'previewWidth', 'previewHeight', 'exportDensityGroup', 'nineStatus', 'downloadNine'].map((id) => [id, $(id)]));
-  const state = { source: null, model: EMPTY_MODEL(), initial: EMPTY_MODEL(), mode: 'stretch', history: [], future: [], dragging: null, previewDragging: null, editorScale: 1, editorZoom: 100 };
+  const elements = Object.fromEntries(['nineFileInput', 'drawableName', 'sourceDensity', 'editCanvas', 'guideCanvas', 'editorCanvasStack', 'editCanvasFrame', 'emptyEditor', 'modeStretch', 'modePadding', 'editorBackground', 'zoomOut', 'zoomValue', 'zoomIn', 'previewZoomOut', 'previewZoomValue', 'previewZoomIn', 'previewCanvas', 'previewFrame', 'previewWidth', 'previewHeight', 'exportDensityGroup', 'nineStatus', 'downloadNine'].map((id) => [id, $(id)]));
+  const state = { source: null, model: EMPTY_MODEL(), initial: EMPTY_MODEL(), mode: 'stretch', history: [], future: [], dragging: null, previewDragging: null, editorScale: 1, editorZoom: 100, previewZoom: 100 };
   const editorContext = elements.editCanvas.getContext('2d', { willReadFrequently: true });
   const guideContext = elements.guideCanvas.getContext('2d');
   const previewContext = elements.previewCanvas.getContext('2d');
@@ -193,6 +198,9 @@ function initNinePatchPage() {
     elements.zoomOut.disabled = !loaded || state.editorZoom <= 25;
     elements.zoomIn.disabled = !loaded || state.editorZoom >= 400;
     elements.zoomValue.textContent = `${state.editorZoom}%`;
+    elements.previewZoomOut.disabled = !loaded || state.previewZoom <= 25;
+    elements.previewZoomIn.disabled = !loaded || state.previewZoom >= 400;
+    elements.previewZoomValue.textContent = `${state.previewZoom}%`;
     elements.downloadNine.disabled = !loaded || Boolean(errors.length);
     updateDownloadLabel();
   }
@@ -364,6 +372,7 @@ function initNinePatchPage() {
     const height = Math.max(1, Number(elements.previewHeight.value) || 1);
     elements.previewCanvas.width = width;
     elements.previewCanvas.height = height;
+    elements.previewCanvas.style.transform = `scale(${clampEditorZoom(state.previewZoom) / 100})`;
     elements.previewFrame.className = 'canvas-frame preview-frame';
     previewContext.clearRect(0, 0, width, height);
     if (!state.source) return;
@@ -422,12 +431,15 @@ function initNinePatchPage() {
     if (event.button !== 0) return;
     event.preventDefault();
     if (event.pointerId != null && event.currentTarget.setPointerCapture) event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = elements.previewCanvas.getBoundingClientRect();
     state.previewDragging = {
       pointerId: event.pointerId ?? null,
       startX: event.clientX,
       startY: event.clientY,
       width: Math.max(1, Number(elements.previewWidth.value) || 1),
-      height: Math.max(1, Number(elements.previewHeight.value) || 1)
+      height: Math.max(1, Number(elements.previewHeight.value) || 1),
+      scaleX: rect.width / Math.max(1, elements.previewCanvas.width),
+      scaleY: rect.height / Math.max(1, elements.previewCanvas.height)
     };
   }
 
@@ -435,8 +447,8 @@ function initNinePatchPage() {
     if (!state.previewDragging) return;
     if (state.previewDragging.pointerId != null && event.pointerId != null && state.previewDragging.pointerId !== event.pointerId) return;
     event.preventDefault();
-    const nextWidth = clamp(Math.round(state.previewDragging.width + event.clientX - state.previewDragging.startX), 24, 1200);
-    const nextHeight = clamp(Math.round(state.previewDragging.height + event.clientY - state.previewDragging.startY), 24, 1200);
+    const nextWidth = clamp(state.previewDragging.width + previewResizeDelta(event.clientX - state.previewDragging.startX, state.previewDragging.scaleX), 24, 1200);
+    const nextHeight = clamp(state.previewDragging.height + previewResizeDelta(event.clientY - state.previewDragging.startY, state.previewDragging.scaleY), 24, 1200);
     elements.previewWidth.value = String(nextWidth);
     elements.previewHeight.value = String(nextHeight);
     render();
@@ -506,6 +518,8 @@ function initNinePatchPage() {
   elements.nineFileInput.addEventListener('change', () => { loadFile(elements.nineFileInput.files[0]); elements.nineFileInput.value = ''; });
   elements.zoomOut.addEventListener('click', () => { state.editorZoom = clampEditorZoom(state.editorZoom - 25); renderEditor(); updateControls(); });
   elements.zoomIn.addEventListener('click', () => { state.editorZoom = clampEditorZoom(state.editorZoom + 25); renderEditor(); updateControls(); });
+  elements.previewZoomOut.addEventListener('click', () => { state.previewZoom = clampEditorZoom(state.previewZoom - 25); renderPreview(); updateControls(); });
+  elements.previewZoomIn.addEventListener('click', () => { state.previewZoom = clampEditorZoom(state.previewZoom + 25); renderPreview(); updateControls(); });
   [document.body, elements.editCanvasFrame].forEach((target) => {
     target.addEventListener('dragenter', prepareDrag);
     target.addEventListener('dragover', prepareDrag);

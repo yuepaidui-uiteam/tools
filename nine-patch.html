@@ -23,6 +23,12 @@
     .zoom-control button:hover:not(:disabled) { background:var(--surface); color:var(--text); }
     .zoom-control button:disabled { cursor:not-allowed; opacity:.45; }
     .zoom-value { font-variant-numeric:tabular-nums; min-width:44px; text-align:center; }
+    .preview-frame { overflow:auto; }
+    .preview-frame canvas { transform-origin:center center; }
+    .preview-actions { align-items:center; display:flex; justify-content:flex-start; margin-top:8px; }
+    .preview-actions .canvas-action-box { align-items:center; background:var(--bg); border:1px solid var(--line); border-radius:6px; box-sizing:border-box; display:flex; height:38px; padding:7px 9px; }
+    .preview-actions .canvas-action-box:hover { border-color:var(--brand); }
+    .preview-actions .canvas-action-box:disabled { color:var(--muted); opacity:1; }
     @media (max-width:1000px) { .workspace { grid-template-columns:minmax(0,1fr); }.preview-panel { grid-column:auto; }.preview-frame { min-height:190px; } }
     @media (max-width:680px) { .tool-main { padding-top:30px; }.tool-heading h1 { font-size:32px; }.workspace, .panel { max-width:calc(100vw - 36px); min-width:0; width:100%; }.workspace { grid-template-columns:minmax(0,1fr); overflow:hidden; }.preview-panel { grid-column:auto; }.canvas-frame { min-height:320px; max-width:100%; }.control input, .control select, .mode-group button, .button { max-width:100%; min-width:0; }.mode-group { grid-template-columns:minmax(0,1fr); }.canvas-toolbar { align-items:flex-start; flex-direction:column; }.toolbar-control, .toolbar-control select { max-width:100%; } .panel { padding:16px; } }
     @media (max-width:680px) { .canvas-actions { align-items:flex-start; flex-direction:column; } }
@@ -49,6 +55,7 @@
       <aside class="panel preview-panel" aria-labelledby="preview-title"><h2 id="preview-title" data-i18n="preview">预览</h2>
         <div class="preview-size-row"><div class="control"><label for="previewWidth" data-i18n="width">宽度</label><input id="previewWidth" type="number" min="1" value="240"></div><div class="control"><label for="previewHeight" data-i18n="height">高度</label><input id="previewHeight" type="number" min="1" value="140"></div></div>
         <div id="previewFrame" class="canvas-frame preview-frame"><canvas id="previewCanvas" width="240" height="140" aria-label="拖动预览图调整宽高" data-i18n-aria-label="preview_label"></canvas></div>
+        <div class="preview-actions"><div class="toolbar-control zoom-control preview-zoom canvas-action-box" role="group" aria-label="预览缩放"><label>缩放</label><button id="previewZoomOut" type="button" disabled aria-label="缩小预览" title="缩小预览">−</button><output class="zoom-value" id="previewZoomValue">100%</output><button id="previewZoomIn" type="button" disabled aria-label="放大预览" title="放大预览">＋</button></div></div>
         <div id="nineStatus" class="status" aria-live="polite" data-i18n="nine_initial_status">请先加载图片，再制作 .9 图。</div>
         <div class="control" style="margin-top:12px"><label data-i18n="export_density">导出倍数</label><div id="exportDensityGroup" class="density-group" role="group" aria-label="导出倍数" data-i18n-aria-label="export_density"><label><input type="checkbox" name="exportDensity" value="mdpi">mdpi</label><label><input type="checkbox" name="exportDensity" value="hdpi">hdpi</label><label><input type="checkbox" name="exportDensity" value="xhdpi" checked>xhdpi</label><label><input type="checkbox" name="exportDensity" value="xxhdpi">xxhdpi</label><label><input type="checkbox" name="exportDensity" value="xxxhdpi">xxxhdpi</label></div></div>
         <button id="downloadNine" class="button" type="button" disabled style="margin-top:12px;width:100%" data-i18n="download_nine">下载 .9.png</button>

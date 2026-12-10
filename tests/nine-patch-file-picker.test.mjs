@@ -11,6 +11,11 @@ test('removes the redundant bottom image picker and provides editor zoom control
   assert.ok(html.includes('id="zoomOut"'));
   assert.ok(html.includes('id="zoomValue">100%'));
   assert.ok(html.includes('id="zoomIn"'));
+  assert.ok(html.includes('id="previewZoomOut"'));
+  assert.ok(html.includes('id="previewZoomValue">100%'));
+  assert.ok(html.includes('id="previewZoomIn"'));
+  assert.ok(html.includes('class="toolbar-control zoom-control preview-zoom canvas-action-box"'));
+  assert.match(html, /\.preview-frame \{[^}]*overflow:auto;/);
   assert.ok(!html.includes('<svg'));
   assert.ok(html.includes('class="toolbar-control zoom-control canvas-action-box"'));
   assert.ok(html.includes('class="toolbar-control canvas-action-box"'));
@@ -22,6 +27,9 @@ test('removes the redundant bottom image picker and provides editor zoom control
   assert.ok(html.includes('id="nineFileInput" class="file-input" type="file"'));
   assert.ok(script.includes("elements.zoomOut.addEventListener('click'"));
   assert.ok(script.includes("elements.zoomIn.addEventListener('click'"));
+  assert.ok(script.includes("elements.previewZoomOut.addEventListener('click'"));
+  assert.ok(script.includes("elements.previewZoomIn.addEventListener('click'"));
+  assert.ok(script.includes('elements.previewCanvas.style.transform'));
   assert.ok(script.includes('[document.body, elements.editCanvasFrame].forEach'));
   assert.ok(script.includes("target.addEventListener('drop', loadDroppedFile)"));
   assert.ok(script.includes("target.addEventListener('dragover', prepareDrag)"));
