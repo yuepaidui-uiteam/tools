@@ -145,20 +145,6 @@ export function computeNineSlice(model, targetWidth, targetHeight) {
   const fixedWidth = sourceColumns[0].size + sourceColumns[2].size;
   const fixedHeight = sourceRows[0].size + sourceRows[2].size;
 
-  if (targetWidth < fixedWidth || targetHeight < fixedHeight) {
-    return {
-      error: {
-        code: 'target_too_small',
-        message: '预览尺寸小于 .9 图固定区域。',
-        fixedWidth,
-        fixedHeight,
-        targetWidth,
-        targetHeight
-      },
-      slices: []
-    };
-  }
-
   const targetColumns = [
     { start: 0, size: sourceColumns[0].size },
     { start: sourceColumns[0].size, size: targetWidth - fixedWidth },
